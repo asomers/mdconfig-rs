@@ -1,3 +1,19 @@
+## [Unreleased] - ReleaseDate
+
+### Changed
+
+- `Builder::malloc`, `Builder::null`, and `Builder::swap` now take
+  `libc::off_t` instead of `u64`.
+  ([#17](https://github.com/asomers/mdconfig-rs/pull/17))
+
+- `Builder::label` now accepts any type that implements `Into<String>`.
+  ([#17](https://github.com/asomers/mdconfig-rs/pull/17))
+
+### Fixed
+
+- Fixed using paths and labels of exactly `PATH_MAX` length.
+  ([#17](https://github.com/asomers/mdconfig-rs/pull/17))
+
 ## [0.2.2] - 2026-11-17
 
 ### Changed

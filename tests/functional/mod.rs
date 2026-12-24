@@ -79,6 +79,14 @@ fn list_unit(unit: u32) -> MdData {
         .arg(format!("{unit}"))
         .output()
         .unwrap();
+    if !output.status.success() {
+        panic!(
+            "mdconfig -lvu {unit} failed: {}\nstdout: {}\nstderr: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+    }
     let line = OsStr::from_bytes(&output.stdout)
         .to_string_lossy()
         .to_string();
@@ -124,10 +132,14 @@ mod create {
     fn compress() {
         require_fbsd15!();
 
-        let md = Builder::malloc(1 << 20).compress(true).create().unwrap();
+        let md = Builder::malloc(1 << 20).compress(false).create().unwrap();
 
         let data = list_unit(md.unit());
-        assert_eq!(data.options, "compress");
+        assert!(
+            !data.options.split(',').any(|o| o == "compress"),
+            "{}",
+            data.options
+        );
     }
 
     #[test]

@@ -10,8 +10,11 @@
 //!
 //! The main entry point is the [`Builder`] struct.  Use it to construct an [`Md`] device which
 //! will automatically destroy itself when dropped.
+#[cfg(not(target_os = "freebsd"))]
+compile_error!("the mdconfig crate only supports FreeBSD");
+
 use std::{
-    ffi::OsStr,
+    ffi::CString,
     fs,
     io,
     os::{
@@ -68,7 +71,7 @@ macro_rules! set_bool {
 #[derive(Debug)]
 pub struct Builder {
     filename: Option<PathBuf>,
-    label:    Option<Vec<u8>>,
+    label:    Option<String>,
     mdio:     ffi::md_ioctl,
 }
 
@@ -105,10 +108,10 @@ impl Builder {
     ///     .create()
     ///     .unwrap();
     /// ```
-    pub fn malloc(size: u64) -> Self {
+    pub fn malloc(size: libc::off_t) -> Self {
         let mut builder = Self::new();
         builder.mdio.md_type = ffi::md_types_MD_MALLOC;
-        builder.mdio.md_mediasize = size as i64;
+        builder.mdio.md_mediasize = size;
         builder
     }
 
@@ -122,10 +125,10 @@ impl Builder {
     ///     .create()
     ///     .unwrap();
     /// ```
-    pub fn null(size: u64) -> Self {
+    pub fn null(size: libc::off_t) -> Self {
         let mut builder = Self::new();
         builder.mdio.md_type = ffi::md_types_MD_NULL;
-        builder.mdio.md_mediasize = size as i64;
+        builder.mdio.md_mediasize = size;
         builder
     }
 
@@ -145,7 +148,6 @@ impl Builder {
     pub fn vnode(path: &Path) -> Self {
         let mut builder = Self::new();
         builder.mdio.md_type = ffi::md_types_MD_VNODE;
-        builder.mdio.md_options |= ffi::MD_CLUSTER;
         builder.filename = Some(path.to_owned());
         builder
     }
@@ -161,11 +163,10 @@ impl Builder {
     ///     .create()
     ///     .unwrap();
     /// ```
-    pub fn swap(size: u64) -> Self {
+    pub fn swap(size: libc::off_t) -> Self {
         let mut builder = Self::new();
         builder.mdio.md_type = ffi::md_types_MD_SWAP;
-        builder.mdio.md_mediasize = size as i64;
-        builder.mdio.md_options |= ffi::MD_CLUSTER;
+        builder.mdio.md_mediasize = size;
         builder
     }
 
@@ -203,11 +204,8 @@ impl Builder {
     /// Associate an arbitrary string with the new memory disk.
     ///
     /// The label will be reported by `mdconfig -lv`.
-    pub fn label(mut self, label: &str) -> Self {
-        let mut clabel = Vec::with_capacity(libc::PATH_MAX as usize);
-        clabel.extend_from_slice(OsStr::new(label).as_bytes());
-        clabel.resize(libc::PATH_MAX as usize, 0);
-        self.label = Some(clabel);
+    pub fn label<I: Into<String>>(mut self, label: I) -> Self {
+        self.label = Some(label.into());
         self
     }
 
@@ -275,22 +273,27 @@ impl Builder {
     /// Finalize the Builder into an [`Md`] device.
     pub fn create(mut self) -> io::Result<Md> {
         let devmd = fs::File::open("/dev/mdctl")?;
-        let mut _storage = None;
+        let mut file_c = None;
+        let mut label_c = None;
         if let Some(filename) = self.filename {
             let md = fs::metadata(&filename)?;
             if self.mdio.md_mediasize == 0 {
                 self.mdio.md_mediasize = md.size() as libc::off_t;
             }
-            let mut v = Vec::with_capacity(libc::PATH_MAX as usize);
-            v.extend_from_slice(OsStr::new(&filename).as_bytes());
-            v.resize(libc::PATH_MAX as usize, 0);
-            self.mdio.md_file = v.as_mut_ptr() as *mut libc::c_char;
-            _storage = Some(v);
+            let c = CString::new(filename.as_os_str().as_bytes())
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+            self.mdio.md_file = c.as_ptr().cast_mut();
+            file_c = Some(c);
         }
-        if let Some(label) = self.label.as_mut() {
-            self.mdio.md_label = label.as_mut_ptr() as *mut libc::c_char;
+        if let Some(label) = self.label {
+            let c = CString::new(label)
+                .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?;
+            self.mdio.md_label = c.as_ptr().cast_mut();
+            label_c = Some(c);
         }
         unsafe { ioctl::mdiocattach(devmd.as_raw_fd(), &mut self.mdio)? };
+        // Keep CStrings alive until the ioctl returns.
+        let _ = (file_c, label_c);
         let name = format!("md{}", self.mdio.md_unit);
         let path = Path::new("/dev").join(&name);
         Ok(Md {

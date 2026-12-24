@@ -11,7 +11,7 @@ amd64)
 	;;
 esac
 
-cat > src/${FFI_RS} << HERE
+cat > ${CRATEDIR}/src/${FFI_RS} << HERE
 #![allow(non_camel_case_types)]
 #![allow(non_upper_case_globals)]
 #![allow(unused)]
@@ -25,7 +25,6 @@ bindgen --allowlist-type 'md_ioctl' \
 	--allowlist-item 'MD_CACHE' \
 	--allowlist-item 'MD_CLUSTER' \
 	--allowlist-item 'MD_COMPRESS' \
-	--allowlist-item 'MD_VERIFY' \
 	--allowlist-item 'MD_FORCE' \
 	--allowlist-item 'MD_MUSTDEALLOC' \
 	--allowlist-item 'MD_READONLY' \
@@ -34,7 +33,7 @@ bindgen --allowlist-type 'md_ioctl' \
 	${CRATEDIR}/bindgen/wrapper.h >> ${CRATEDIR}/src/${FFI_RS}
 rustfmt ${CRATEDIR}/src/${FFI_RS}
 
-cat > tests/functional/${FFI_RS} << HERE
+cat > ${CRATEDIR}/tests/functional/${FFI_RS} << HERE
 #![allow(non_camel_case_types)]
 #![allow(non_snake_case)]
 HERE
