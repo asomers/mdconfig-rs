@@ -35,14 +35,13 @@ jobs:
       with:
         release: ${{ matrix.freebsd_version }}
         usesh: true
-    - name: Install dependencies
-      shell: freebsd {0}
-      run: |
-        pkg install -y curl
-        fetch https://sh.rustup.rs -o rustup.sh
-        sh rustup.sh -y --profile=minimal --default-toolchain ${{ matrix.rust_version }}
-        . $HOME/.cargo/env
-        if [ "${{ matrix.target }}" = "i686-unknown-freebsd" ]; then rustup target add --toolchain ${{ matrix.rust_version }} i686-unknown-freebsd; fi
+        cache-after-prepare: true
+        prepare: |
+          pkg install -y curl
+          fetch https://sh.rustup.rs -o rustup.sh
+          sh rustup.sh -y --profile=minimal --default-toolchain ${{ matrix.rust_version }}
+          . $HOME/.cargo/env
+          if [ "${{ matrix.target }}" = "i686-unknown-freebsd" ]; then rustup target add --toolchain ${{ matrix.rust_version }} i686-unknown-freebsd; fi
     - name: Test
       shell: freebsd {0}
       run: |
